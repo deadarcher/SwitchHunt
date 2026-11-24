@@ -75,6 +75,9 @@ const GROUPS = {
   // Intune detection rule (2026-09-26). The rule engine plus the shared read-the-file helper. Its
   // public repo also carries msi.ts + installerDetect.ts, which it compares under `wizard`.
   detection: ['readInstaller.ts', 'intuneDetection.ts'],
+  // Why did it reboot (2026-11-24): the browser tool on getrff.com and RFF.Web's Restarts panel (device page, Tools,
+  // the CollectRestartHistory job) read the same events with the same engine.
+  reboothistory: ['rebootHistory.ts'],
 };
 
 /**
@@ -83,7 +86,7 @@ const GROUPS = {
  * An entry is either a path (its lib is at src/lib) or {path, lib} when the repo nests it
  * elsewhere - RFF.Web is a project inside the platform monorepo, not a repo root.
  */
-const ALL_TOOLS = ['perf', 'drift', 'baseline', 'collector', 'procmon', 'vbs', 'detection'];
+const ALL_TOOLS = ['perf', 'drift', 'baseline', 'collector', 'procmon', 'vbs', 'detection', 'reboothistory'];
 const CANDIDATES = [
   { path: resolve(repoRoot, '..', 'rff-marketing'), groups: ['installer', 'catalog', ...ALL_TOOLS] },
   { path: 'C:/temp/rff-marketing',                  groups: ['installer', 'catalog', ...ALL_TOOLS] },
@@ -91,8 +94,8 @@ const CANDIDATES = [
   { path: 'C:/Temp/SwitchHunt',                     groups: ['installer', 'catalog'] },
   // The RFF product repo nests its web app inside the platform monorepo (the {path, lib} case
   // the comment above was written for). Private repo, so only local runs ever see it.
-  { path: resolve(repoRoot, '..', 'rff'),           lib: 'platform/src/RFF.Web/src/lib', groups: ['wizard', 'catalog'] },
-  { path: 'C:/temp/rff',                            lib: 'platform/src/RFF.Web/src/lib', groups: ['wizard', 'catalog'] },
+  { path: resolve(repoRoot, '..', 'rff'),           lib: 'platform/src/RFF.Web/src/lib', groups: ['wizard', 'catalog', 'reboothistory'] },
+  { path: 'C:/temp/rff',                            lib: 'platform/src/RFF.Web/src/lib', groups: ['wizard', 'catalog', 'reboothistory'] },
   // RFF.Web running this script sees the monorepo from the INSIDE: its own repoRoot is the
   // RFF.Web project, so the siblings above are reached by climbing out of platform/src.
   { path: resolve(repoRoot, '..', '..', '..', '..', 'SwitchHunt'),    groups: ['installer', 'catalog'] },
