@@ -369,6 +369,59 @@ function readTemplate(cf: Cfb): string | undefined {
   return undefined;
 }
 
+/**
+ * Which Windows Installer file an OLE compound file is, from the root storage's CLSID (the 16 bytes at offset 80 of the
+ * first directory entry). Windows Installer itself tells the three apart this way, so a renamed file still reads right.
+ * Measured 2026-12-18 on WiX 5 / Windows Installer COM output: MSI {000C1084-...}, MSP {000C1086-...}, MST {000C1082-...}.
+ * Null for any other compound file (a .doc, a .msg) or one too short to hold the directory.
+ */
+export function windowsInstallerKind(buf: ArrayBuffer): 'msi' | 'msp' | 'mst' | null {
+  const u8 = new Uint8Array(buf);
+  if (u8.length < 512) return null;
+  for (let i = 0; i < 8; i++) if (u8[i] !== CFB_SIG[i]) return null;
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const off = (dv.getUint32(0x30, true) + 1) * (1 << dv.getUint16(0x1e, true)) + 80;
+  if (off + 16 > u8.length) return null;
+  const tail = [0x0c, 0x00, 0x00, 0x00, 0x00, 0x00, 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46];
+  for (let i = 0; i < tail.length; i++) if (u8[off + 2 + i] !== tail[i]) return null;
+  if (u8[off + 1] !== 0x10) return null;
+  return u8[off] === 0x84 ? 'msi' : u8[off] === 0x86 ? 'msp' : u8[off] === 0x82 ? 'mst' : null;
+}
+
+/**
+ * The string properties (VT_LPSTR) of \005SummaryInformation, by property id, or null when the stream is missing or
+ * malformed. For a patch: 3 = Subject (its display name), 7 = Template (the ProductCodes it targets, ";"-separated),
+ * 9 = Revision Number (the patch's own GUID first). For a transform: 7 = target platform;language, 9 = the original
+ * and new ProductCode with their versions, then the UpgradeCode.
+ */
+export function readSummaryStrings(buf: ArrayBuffer): Record<number, string> | null {
+  let cf: Cfb | null;
+  try { cf = readCompoundFile(buf); } catch { return null; }
+  if (!cf) return null;
+  try {
+    const s = cf.read('\u0005SummaryInformation');
+    if (!s || s.length < 48) return null;
+    const dv = new DataView(s.buffer, s.byteOffset, s.byteLength);
+    if (dv.getUint16(0, true) !== 0xfffe) return null;
+    const sec = dv.getUint32(44, true);
+    if (sec + 8 > s.length) return null;
+    const out: Record<number, string> = {};
+    const count = dv.getUint32(sec + 4, true);
+    for (let i = 0; i < Math.min(count, 64); i++) {
+      const at = sec + 8 + i * 8;
+      if (at + 8 > s.length) break;
+      const pid = dv.getUint32(at, true);
+      const v = sec + dv.getUint32(at + 4, true);
+      if (v + 8 > s.length || dv.getUint32(v, true) !== 0x1e) continue;   // VT_LPSTR only
+      const len = dv.getUint32(v + 4, true);
+      let str = '';
+      for (let k = 0; k < len && v + 8 + k < s.length; k++) { const c = s[v + 8 + k]; if (c === 0) break; str += String.fromCharCode(c); }
+      out[pid] = str;
+    }
+    return out;
+  } catch { return null; }
+}
+
 /** Parse an MSI into a table-reader, or null if it isn't a readable MSI database. */
 export function readMsi(buf: ArrayBuffer): MsiDb | null {
   let cf: Cfb | null;

@@ -44,6 +44,19 @@ const ps = (s: string): string => s.replace(/'/g, "''"); // single-quote escape 
 
 /** Build the Install / Uninstall body line(s) for the detected engine. */
 function actionLines(i: PsadtInput, action: 'Install' | 'Uninstall'): string {
+  // A patch applies with msiexec /p, which PSADT's MSI wrapper runs as -Action Patch. Removing one needs the patch and
+  // product GUIDs (shown in the results), so that half is left for the packager.
+  if (i.engine === 'msp') {
+    return action === 'Install'
+      ? `    Start-ADTMsiProcess -Action Patch -FilePath '${ps(i.fileName)}'`
+      : "    # Removing a patch: msiexec /package <ProductCode> /uninstall <PatchCode> /qn (both GUIDs are in the results above).";
+  }
+  // A transform never runs alone: it rides the MSI it was made for.
+  if (i.engine === 'mst') {
+    return action === 'Install'
+      ? `    # A transform installs with its MSI: Start-ADTMsiProcess -Action Install -FilePath '<product>.msi' -ArgumentList 'TRANSFORMS="${ps(i.fileName)}"'`
+      : "    # Uninstall the MSI the transform was applied to (by its ProductCode).";
+  }
   if (i.engine === 'msi') {
     if (action === 'Install') return `    Start-ADTMsiProcess -Action Install -FilePath '${ps(i.fileName)}'${i.installArgs ? ` -ArgumentList '${ps(i.installArgs)}'` : ''}`;
     return i.msiProductCode

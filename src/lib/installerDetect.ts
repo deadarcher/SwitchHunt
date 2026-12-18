@@ -35,10 +35,12 @@
  * support partly up to the author. Unknown/packed EXEs fall through to a "here's how to find
  * it manually" result.
  */
-import { analyzeMsi, type MsiAnalysis } from './msi';
+import { analyzeMsi, readSummaryStrings, windowsInstallerKind, type MsiAnalysis } from './msi';
 
 export type InstallerEngine =
   | 'msi'
+  | 'msp'
+  | 'mst'
   | 'inno'
   | 'nsis'
   | 'wix-burn'
@@ -649,6 +651,60 @@ function detectCore(buf: ArrayBuffer, fileName?: string): DetectionResult {
   const bytes = new Uint8Array(buf);
   const exe = fileName ?? 'setup.exe';
   const msi = fileName ?? 'package.msi';
+
+  // 1a) Windows Installer patch (.msp) or transform (.mst): the same OLE container as an MSI, told apart by the root
+  // CLSID (the file name only as a fallback). Read as an MSI they showed "msiexec /i" for a patch, which fails
+  // (Siskiyou CU, Foxit patches, 2026-12-18).
+  if (startsWith(bytes, SIG.cfb)) {
+    const ext = (fileName ?? '').toLowerCase().match(/\.(msp|mst)$/)?.[1] as 'msp' | 'mst' | undefined;
+    const kind = windowsInstallerKind(buf) ?? ext ?? null;
+    const guids = (s?: string) => (s ?? '').match(/\{[0-9A-Fa-f-]{36}\}/g) ?? [];
+    if (kind === 'msp') {
+      const si = readSummaryStrings(buf);
+      const f = fileName ?? 'patch.msp';
+      const patchCode = guids(si?.[9])[0];
+      const targets = guids(si?.[7]);
+      return {
+        engine: 'msp',
+        label: 'Windows Installer patch (MSP)',
+        commands: [
+          { label: 'Apply patch (silent)', cmd: `msiexec /p "${f}" /qn /norestart` },
+          { label: 'Remove patch (silent)', cmd: targets[0] && patchCode
+              ? `msiexec /package ${targets[0]} /uninstall ${patchCode} /qn /norestart`
+              : `msiexec /package <ProductCode> /uninstall <PatchCode> /qn /norestart` },
+        ],
+        modifiers: '/qn (no UI) · /norestart · /l*v "C:\\out.log" (verbose log) · REINSTALLMODE / REINSTALL only if the vendor documents them',
+        confidence: 'high',
+        notes:
+          'A patch updates a product that is already installed: msiexec /p applies it to the product it targets and exits ' +
+          '1642 on a computer without that product (or with a version the patch does not cover). Deploy it to computers ' +
+          'that have the product, or install the full MSI instead.' +
+          (targets.length ? ` It targets ProductCode ${targets.slice(0, 3).join(', ')}${targets.length > 3 ? ` and ${targets.length - 3} more` : ''}.` : ''),
+        product: si?.[3] || undefined,
+        company: si?.[4] || undefined,
+        fileName,
+      };
+    }
+    if (kind === 'mst') {
+      const si = readSummaryStrings(buf);
+      const f = fileName ?? 'custom.mst';
+      const target = guids(si?.[9])[0];
+      return {
+        engine: 'mst',
+        label: 'Windows Installer transform (MST)',
+        commands: [
+          { label: 'Install the MSI with this transform (silent)', cmd: `msiexec /i "<product>.msi" TRANSFORMS="${f}" /qn /norestart` },
+        ],
+        modifiers: 'Several transforms: TRANSFORMS="first.mst;second.mst", applied left to right',
+        confidence: 'high',
+        notes:
+          'A transform never runs on its own. It changes an MSI as that MSI installs, so it goes with the MSI it was made ' +
+          'for: put it next to the MSI (or give its full path) and name it in TRANSFORMS=.' +
+          (target ? ` It was made for ProductCode ${target}.` : ''),
+        fileName,
+      };
+    }
+  }
 
   // 1) MSI / OLE compound document
   if (startsWith(bytes, SIG.cfb)) {
