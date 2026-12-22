@@ -4,7 +4,7 @@ Hand-verified silent-install strings for apps whose switches you can't derive fr
 custom CLIs, mandatory keys, compressed payloads. `{file}` is replaced with the dropped installer name at
 runtime. For well-known apps the catalog also carries the real uninstall command and a file-detection path.
 
-**179 entries.** Generated from `src/lib/catalog.ts` - do not hand-edit; run `npm run gen:catalog`.
+**180 entries.** Generated from `src/lib/catalog.ts` - do not hand-edit; run `npm run gen:catalog`.
 
 Got one we miss? [Submit it with the issue form](https://github.com/deadarcher/SwitchHunt/issues/new?template=silent-install-string.yml) (no coding needed) - or PR `src/lib/catalog.ts` ([CONTRIBUTING](CONTRIBUTING.md)).
 
@@ -28,7 +28,8 @@ Got one we miss? [Submit it with the issue form](https://github.com/deadarcher/S
 | GlobalProtect (Palo Alto VPN) | `msiexec /i "{file}" /qn PORTAL="vpn.company.com"` | - | - | - | PORTAL= preconfigures the gateway so users aren't prompted. |
 | Microsoft 365 Apps / Office | `{file} /configure config.xml` | - | - | - | Office has NO plain silent switch - it installs via the Office Deployment Tool (setup.exe) driven by a config.xml. Author the XML at config.office.com (channel, bitness, apps, language), ship it next to setup.exe. "{file} /download config.xml" pre-stages the bits first. |
 | Adobe Acrobat (Pro / Standard) | `{file} /sAll /rs /msi EULA_ACCEPT=YES` | - | - | - | Same flags as Reader (/sAll silent, /rs suppress reboot, /msi forwards to the inner MSI; EULA_ACCEPT=YES mandatory). Volume licensing comes from the package built in the Adobe Admin Console, not a command-line key. |
-| Foxit PDF Editor | `msiexec /i "{file}" /qn /norestart KEYCODE=<your-volume-key>` | - | - | - | KEYCODE= (your volume license) is REQUIRED to activate - without it it installs as an unlicensed trial. Add MAKEDEFAULT=0 so it doesn't grab the PDF association. |
+| Foxit PDF Editor (EXE bundle) | `wix burn extract "{file}" -o FoxitMSI` | - | - | - | This EXE is a packaging step, not something to deploy. Its custom setup UI ignores /quiet: as SYSTEM it hung for an hour with no log. Extract the MSI on your own machine with the WiX 5 CLI (dotnet tool install --global wix), then deploy FoxitMSI\WixAttachedContainer\FoxitSetup.msi together with the .cab files beside it (about 2 GB). Foxit published a plain MSI on its CDN up to 2025.2; newer versions ship only this EXE. |
+| Foxit PDF Editor | `msiexec /i "{file}" /qn /norestart MAKEDEFAULT=0 AUTO_UPDATE=0 DESKTOP_SHORTCUT=0` | - | - | 2026-12-21 (v2026.2.2.39862) | No license key is needed to install. Subscription (per-user) seats license when the user signs in to their Foxit account in the app; pass KEYCODE= only for a volume license. Keep the .cab files next to the MSI. AUTO_UPDATE=0 turns off the in-app update check, but the "Foxit PDF Editor Update Service" still installs and runs (Automatic): disable it if you deploy updates yourself. |
 | Nitro PDF Pro | `msiexec /i "{file}" /qn /norestart SERIALNUMBER=<your-key>` | - | - | - | SERIALNUMBER= is REQUIRED to activate; without it you get trial mode. |
 | TechSmith Snagit | `msiexec /i "{file}" /qn TSC_SOFTWARE_KEY=<your-key>` | - | - | - | TSC_SOFTWARE_KEY= the software key. TechSmith's Deployment Tool emits an .mst - apply it with TRANSFORMS="snagit.mst" to also kill auto-update + the welcome screen. |
 | Webroot SecureAnywhere | `{file} /key=<your-keycode> /silent` | - | - | - | Tiny stub installer; /key= (your 20-char keycode) is REQUIRED to register the endpoint, /silent suppresses UI. Add /lockautouninstall=<password> to require a password to remove it. |

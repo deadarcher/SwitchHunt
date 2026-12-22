@@ -35,7 +35,10 @@ eq('already quoted, spaces', fillCatalogCmd('msiexec /i "{file}" /qn', 'a b.msi'
 eq('already quoted, no spaces', fillCatalogCmd('msiexec /i "{file}" /qn', 'a.msi'), 'msiexec /i "a.msi" /qn');
 eq('no placeholder', fillCatalogCmd('"%ProgramFiles%\\x.exe" /S', 'a b.exe'), '"%ProgramFiles%\\x.exe" /S');
 
-// Foxit Reader (free) vs Foxit PDF Editor (licensed, needs KEYCODE). The Editor entry comes first and used to claim
+// Foxit PDF Editor's EXE is a Burn bundle reporting the MSI's product name; it gets the extract entry (2026-12-21).
+eq('Foxit Editor EXE bundle by file + product', lookupCatalog({ product: 'Foxit PDF Editor', fileName: 'FoxitPDFEditor202622_L10N_Setup_Website_x64.exe' })?.name, 'Foxit PDF Editor (EXE bundle)');
+eq('Foxit Editor extracted MSI', lookupCatalog({ product: 'Foxit PDF Editor', fileName: 'FoxitSetup.msi' })?.name, 'Foxit PDF Editor');
+// Foxit Reader (free) vs Foxit PDF Editor (licensed; KEYCODE optional since subscription seats sign in). The Editor entry comes first and used to claim
 // the Reader's MSI by its product name and its "..._Setup_x64.msi" file name (2026-11-11).
 eq('Foxit Reader MSI by product', lookupCatalog({ product: 'Foxit PDF Reader', fileName: 'FoxitPDFReader202621_L10N_Setup_x64.msi' })?.name, 'Foxit PDF Reader');
 eq('Foxit Reader MSI by file only', lookupCatalog({ fileName: 'FoxitPDFReader202621_L10N_Setup_x64.msi' })?.name, 'Foxit PDF Reader');

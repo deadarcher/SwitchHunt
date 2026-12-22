@@ -1,6 +1,6 @@
 {
   "_comment": "GENERATED from src/lib/catalog.ts by scripts/gen-catalog.ts - do not hand-edit. Regenerate: npm run gen:catalog",
-  "count": 179,
+  "count": 180,
   "entries": [
     {
       "name": "Citrix Workspace",
@@ -263,16 +263,31 @@
       "verified": null
     },
     {
+      "name": "Foxit PDF Editor (EXE bundle)",
+      "match": {
+        "product": null,
+        "file": "(Foxit.*Editor|PhantomPDF).*\\.exe$"
+      },
+      "install": "wix burn extract \"{file}\" -o FoxitMSI",
+      "uninstall": null,
+      "detect": null,
+      "note": "This EXE is a packaging step, not something to deploy. Its custom setup UI ignores /quiet: as SYSTEM it hung for an hour with no log. Extract the MSI on your own machine with the WiX 5 CLI (dotnet tool install --global wix), then deploy FoxitMSI\\WixAttachedContainer\\FoxitSetup.msi together with the .cab files beside it (about 2 GB). Foxit published a plain MSI on its CDN up to 2025.2; newer versions ship only this EXE.",
+      "verified": null
+    },
+    {
       "name": "Foxit PDF Editor",
       "match": {
         "product": "foxit (pdf )?editor|phantompdf",
-        "file": "Foxit.*Editor|PhantomPDF"
+        "file": "(Foxit.*Editor|PhantomPDF).*\\.msi$"
       },
-      "install": "msiexec /i \"{file}\" /qn /norestart KEYCODE=<your-volume-key>",
+      "install": "msiexec /i \"{file}\" /qn /norestart MAKEDEFAULT=0 AUTO_UPDATE=0 DESKTOP_SHORTCUT=0",
       "uninstall": null,
       "detect": null,
-      "note": "KEYCODE= (your volume license) is REQUIRED to activate - without it it installs as an unlicensed trial. Add MAKEDEFAULT=0 so it doesn't grab the PDF association.",
-      "verified": null
+      "note": "No license key is needed to install. Subscription (per-user) seats license when the user signs in to their Foxit account in the app; pass KEYCODE= only for a volume license. Keep the .cab files next to the MSI. AUTO_UPDATE=0 turns off the in-app update check, but the \"Foxit PDF Editor Update Service\" still installs and runs (Automatic): disable it if you deploy updates yourself.",
+      "verified": {
+        "on": "2026-12-21",
+        "version": "2026.2.2.39862"
+      }
     },
     {
       "name": "Nitro PDF Pro",

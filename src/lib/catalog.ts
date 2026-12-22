@@ -202,13 +202,33 @@ export const CATALOG: CatalogEntry[] = [
     note: 'Same flags as Reader (/sAll silent, /rs suppress reboot, /msi forwards to the inner MSI; EULA_ACCEPT=YES mandatory). Volume licensing comes from the package built in the Adobe Admin Console, not a command-line key.',
   },
   {
+    // The download is a WiX Burn bundle with Foxit's own bootstrapper UI, and it reports the same product name as
+    // the MSI inside it, so this entry sits first and matches the .exe by file name only. Lab 2026-12-21
+    // (2026.2.2.39862, Windows 11, run AS SYSTEM by a deployment agent): "/quiet /norestart" hung for 60 minutes and
+    // wrote no log, the same as two remote-session runs. The MSI inside installs cleanly (next entry).
+    name: 'Foxit PDF Editor (EXE bundle)',
+    match: { file: /(Foxit.*Editor|PhantomPDF).*\.exe$/i },
+    install: 'wix burn extract "{file}" -o FoxitMSI',
+    note: 'This EXE is a packaging step, not something to deploy. Its custom setup UI ignores /quiet: as SYSTEM it hung for an hour with no log. Extract the MSI on your own machine with the WiX 5 CLI (dotnet tool install --global wix), then deploy FoxitMSI\\WixAttachedContainer\\FoxitSetup.msi together with the .cab files beside it (about 2 GB). Foxit published a plain MSI on its CDN up to 2025.2; newer versions ship only this EXE.',
+  },
+  {
     name: 'Foxit PDF Editor',
     // Editor only. Was /foxit/ and /Foxit.*(Setup|Editor)/, which claimed the free READER's MSI ("Foxit PDF Reader",
     // FoxitPDFReader..._Setup_x64.msi) because this entry comes first: Reader users were told to pass a KEYCODE
-    // (lab match check, 2026-11-11).
-    match: { product: /foxit (pdf )?editor|phantompdf/i, file: /Foxit.*Editor|PhantomPDF/i },
-    install: 'msiexec /i "{file}" /qn /norestart KEYCODE=<your-volume-key>',
-    note: 'KEYCODE= (your volume license) is REQUIRED to activate - without it it installs as an unlicensed trial. Add MAKEDEFAULT=0 so it doesn\'t grab the PDF association.',
+    // (lab match check, 2026-11-11). KEYCODE was listed as required until 2026-12-21: the MSI defaults it to 0 and
+    // only runs its key activation when it is set, and a subscription seat licensed by signing in to Foxit in the app
+    // (customer report + lab, same day). Verified line run AS SYSTEM by an RFF job on Windows 11: exit 0 in 176 s,
+    // in Add/Remove Programs, no desktop icon, .pdf association untouched.
+    match: { product: /foxit (pdf )?editor|phantompdf/i, file: /(Foxit.*Editor|PhantomPDF).*\.msi$/i },
+    install: 'msiexec /i "{file}" /qn /norestart MAKEDEFAULT=0 AUTO_UPDATE=0 DESKTOP_SHORTCUT=0',
+    verified: { on: '2026-12-21', version: '2026.2.2.39862' },
+    note: 'No license key is needed to install. Subscription (per-user) seats license when the user signs in to their Foxit account in the app; pass KEYCODE= only for a volume license. Keep the .cab files next to the MSI. AUTO_UPDATE=0 turns off the in-app update check, but the "Foxit PDF Editor Update Service" still installs and runs (Automatic): disable it if you deploy updates yourself.',
+    properties: [
+      { name: 'KEYCODE', why: 'Volume license key. Leave it off for subscription seats: users sign in to activate.' },
+      { name: 'MAKEDEFAULT', value: '0', why: 'Don\'t take over the .pdf association (the MSI defaults to 1).' },
+      { name: 'AUTO_UPDATE', value: '0', why: 'Turn off the built-in update check (you deploy updates).' },
+      { name: 'DESKTOP_SHORTCUT', value: '0', why: 'No desktop icon.' },
+    ],
   },
   {
     name: 'Nitro PDF Pro',
